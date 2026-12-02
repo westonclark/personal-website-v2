@@ -6,7 +6,9 @@ series: "Building An Audio Engine"
 part: 2
 ---
 
-Now that we have audio data from our `.wav` file, we need a way to send it to an audio output device for playback. This consists of quite a few steps, but the first is just getting and setting device information from Core Audio. We will want to know what the available devices are, and for each device we will want `deviceId`, `deviceName`, `inputChannelCount`, `outputChannelCount`, and `supportedSampleRates`.
+Now that we have audio data from our `.wav` file, we need a way to send it to an audio output device for playback. This consists of quite a few steps, but the first is just getting and setting device information from Core Audio.
+
+We will want to know what the available devices are, and for each device we will want `deviceId`, `deviceName`, `inputChannelCount`, `outputChannelCount`, and `supportedSampleRates`.
 
 ## Core Audio Patterns
 
@@ -52,7 +54,7 @@ if (status != 0) {
 }
 ```
 
-### Retrieve the Property Value
+### Retrieving the Property Value
 
 Core Audio gives us the `AudioObjectGetPropertyData()` function that takes the property address and property size, then gives us the value of it. It does not return the value directly; instead, we give it a pointer to a variable as an argument and it copies the value into it.
 
@@ -70,9 +72,7 @@ if (status != 0) {
 }
 ```
 
-### Counting the Channels
-
-Now `audioBufferList` holds the device's input stream configuration. It has `mNumberBuffers` buffers, and each buffer reports how many channels it has in `mNumberChannels`. A single buffer can hold more than one channel (e.g., interleaved stereo), so we add up the channels across every buffer.
+Now `audioBufferList` holds the device's stream configuration. It has `mNumberBuffers` buffers, and each buffer has in `mNumberChannels`. A single buffer can hold more than one channel (e.g., interleaved stereo), so we have to add up the number of channels across every buffer.
 
 ```c
 uint32_t inputChannelCount = 0;
@@ -81,9 +81,9 @@ for (uint32_t i = 0; i < audioBufferList->mNumberBuffers; i++) {
 }
 ```
 
-## Getting the Available Devices
+## Getting Available Devices
 
-The list of devices uses the same three steps; the property just lives on the system itself instead of on a device. Core Audio gives us `kAudioObjectSystemObject` to represent the system, and the list of devices is a global property on it.
+We'll use the same three steps to list the available audio devices, we just query the system object itself instead of on a device. Core Audio gives us `kAudioObjectSystemObject` to represent the system, and the list of devices is a global property on it.
 
 ```c
 AudioObjectPropertyAddress devicesPropertyAddress = {
@@ -98,13 +98,11 @@ OSStatus status = AudioObjectGetPropertyDataSize(kAudioObjectSystemObject,
 if (status != 0) {
   // Handle error
 }
-```
 
-The size is in bytes, and every device ID is an `AudioDeviceID`, so dividing the two tells us how many devices there are. We can make a vector that size and let Core Audio copy the IDs into it.
+// The size is measured in bytes, every device ID is an `AudioDeviceID`.
+// Divide the two to find the number of devices.
 
-```c
 std::vector<AudioDeviceID> deviceIds(deviceListSize / sizeof(AudioDeviceID));
-
 status = AudioObjectGetPropertyData(kAudioObjectSystemObject,
                                     &devicesPropertyAddress, 0, nullptr,
                                     &deviceListSize, deviceIds.data());
