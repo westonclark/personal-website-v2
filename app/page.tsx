@@ -37,7 +37,14 @@ export default function Page() {
           >
             audio mixing engine
           </Link>{" "}
-          from scratch and documenting each step of the process (see writing).
+          from scratch and{" "}
+          <Link
+            className="text-[#2456a6] hover:text-[#1a4283] dark:text-[#7ba7e8] dark:hover:text-[#9bbcf0] transition-colors"
+            href="/writing"
+          >
+            documenting
+          </Link>{" "}
+          each step of the process.
           When I'm not writing code, I'm usually
           <Link
             target="_blank"
