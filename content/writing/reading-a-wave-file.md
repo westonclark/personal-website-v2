@@ -6,7 +6,7 @@ series: "Building An Audio Engine"
 part: 1
 ---
 
-Before I start building the engine, I need to be able to read a `.wav` file into memory so we have some data to pass around. There are plenty of libraries that could handle this for me, but I'd prefer to do everything by hand here. Let's start off by looking at the format of a `.wav` file and how it's laid out.
+Before building the engine, we need a way to read a `.wav` file into memory so we have data to pass around. I'm doing this by hand instead of using a library, so let's start by going over how a `.wav` file is laid out.
 
 ## The WAVE Format
 
@@ -106,7 +106,7 @@ if (std::strcmp(chunkName, "fmt ") == 0) {
 
 ### The Data Chunk
 
-The audio data is a sequence of samples stored one after another on disk. They are raw signed integers, 16, 24, or 32-bits wide. A 24-bit sample, for example, spans the range `-8388608` to `8388607`. The engine expects 32-bit floats in the `-1` to `1` range, so each sample must be copied into a 32-bit container, sign-fixed, and normalized to a float. Now that we know `bitsPerSample` from the `fmt` chunk, we know where one sample ends and the next starts.
+Now that we know `bitsPerSample`, we know where one sample ends and the next begins. Samples are raw signed integers (16, 24, or 32 bits), but the engine expects 32-bit floats normalized to the `-1` to `1` range. Each sample needs to be copied into a 32-bit container, sign-extended, and normalized.
 
 ```
      16-bit sample       16-bit sample      16-bit sample
@@ -129,7 +129,7 @@ The audio data is a sequence of samples stored one after another on disk. They a
 
 #### Initializing Vectors and Looping
 
-First, we need to create a vector of floats to store the final samples. We can calculate the total number of samples from `bitsPerSample` and `chunkSize`.
+First we create a vector of floats for the final samples, size calculated from `bitsPerSample` and `chunkSize`.
 
 ```c++
 if (std::strcmp(chunkName, "data") == 0) {
@@ -141,7 +141,7 @@ if (std::strcmp(chunkName, "data") == 0) {
 }
 ```
 
-Now loop over each sample and process it. Read all the bytes from the file into memory first, so we're not doing a file read for each individual sample, then copy each sample into a 4-byte integer.
+We read the whole chunk into memory at once, rather than doing an individual file read per sample, then copy each sample into a 4-byte integer.
 
 ```c++
 std::vector<uint8_t> rawBytes(chunkSize);
@@ -156,10 +156,10 @@ for (int i = 0; i < numberOfSamples; i++) {
 
 #### Copying the Sign
 
-When we copy a 16-bit or 24-bit signed integer into a 32-bit container, the signed bit will end up in the wrong place. Computers represent negative numbers with [two's complement](https://en.wikipedia.org/wiki/Two%27s_complement) so when we copy 2 or 3 bytes into a 4-byte container, we need to populate the new empty leading bytes with the sign.
+Copying a 16- or 24-bit signed integer into 32 bits leaves the sign bit in the wrong place. Negative numbers use [two's complement](https://en.wikipedia.org/wiki/Two%27s_complement), so the new leading bytes need to be filled with the appropriate sign.
 
 ```
-            signed bit
+             sign bit
                   ↓
                   00000000 00000000 10000000
                   |________________________|
@@ -174,7 +174,7 @@ When we copy a 16-bit or 24-bit signed integer into a 32-bit container, the sign
                               4 bytes
 ```
 
-A bit shift handles this. `<<` shifts every digit left one digit in binary, so shifting everything left by the number of extra bits pushes the sign bit all the way to the left, then shifting it back right restores it. When shifting right on a signed int, the CPU automatically fills the new leftmost bits with the sign.
+A bit shift handles this. `x << n` moves every bit `n` places to the left, so shifting left by the number of extra bits pushes the sign bit all the way left. Shifting a signed int back right with `x >> n` fills the new leftmost bits with copies of the sign.
 
 ```c++
 int numExtraBits = 32 - bitsPerSample;
@@ -183,30 +183,34 @@ int32_t sample = (int32_t)(rawValue << numExtraBits) >> numExtraBits;
 
 #### Normalization
 
-The values now need to be normalized to the `-1` to `1` range instead of the raw integer representation. To preserve the same ratio between values after conversion, each value is multiplied by a `normalizationScale` that captures the ratio of `newMax / oldMax`.
+Our samples are now correct signed integers, but the engine wants floats between `-1` and `1`. To get there, divide every sample by the highest possible value, so the new loudest possible value becomes `1`. Scaling each sample by the same number maintains their relationship to each other and the waveform keeps its original shape.
 
-The `newMax` will be `1`, and we can calculate the `oldMax` with `2^(bitsPerSample - 1)`. We subtract one bit to account for the signed bit which is only used to determine `+` or `-`. We also need to account for there being one more possible negative value in the integer range. We can do this by adding `1` to our old `oldMax` so it's an even ratio.
+To find the highest possible value, we can use a bit shift again. Shifting left by one place doubles a number. So `1 << 3` turns `0001` into `1000`, which is `1 × 2 × 2 × 2 = 8`.
 
-The best way to compute `2^anything` is actually with a bit shift as well. Since the `<<` operator shifts everything left one digit in binary, it's the same as multiplying by 2 each time. So `1 << 3` goes from `0001` to `1000` or `(1 × 2 * 2 * 2)` = `8`.
+Compute `1 / maxValue` once before the loop, so each sample only needs a multiplication.
 
 ```c++
-uint32_t maxValue = 1u << (bitsPerSample - 1);
-float normalizationScale = 1.0f / (1 + maxValue);
+float maxValue = 1u << (bitsPerSample - 1); // -1 since one bit is the sign
+float normalizationScale = 1.0f / maxValue;
 ```
 
-Finally we can apply the normalization, add it to the final vector, and return the samples.
+Finally we apply the normalization, store the sample, and return the vector.
 
 ```c++
-float normalizedValue = sample * normalizationScale;
-samples[i] = normalizedValue;
+for (int i = 0; i < numberOfSamples; i++) {
+  // ...
+  float normalizedValue = sample * normalizationScale;
+  samples[i] = normalizedValue;
+}
+
 return samples;
 ```
 
-### Conclusion
+## Conclusion
 
-That's the gist of it. There is also the possibility of audio already being stored as 32-bit floats, but it's not as common. It's easy enough to handle though — if the `fmt` chunk indicates `pcmFlags == 3` (IEEE Float), we can just copy the samples straight across and return early. We can also return an `AudioFile` struct instead of just the samples so the engine has access to metadata like `channelCount` and `sampleRate`.
+Some files store samples as 32-bit floats already. If the `fmt` chunk has `pcmFlags == 3` (IEEE Float), we can copy the samples straight across since they are already the right format. We also return an `AudioFile` struct instead of just the samples, so the engine has access to metadata like `channels` and `sampleRate`.
 
-Here is what the code ends up looking like at the end.
+We can now read audio data from a PCM or float `.wav` file. Next we'll send those samples to an output device via Core Audio. Here is the final code.
 
 ```c++
 // Final struct to return
@@ -223,6 +227,8 @@ AudioFile readAudioFile(std::string path) {
   if (!file) {
     throw std::runtime_error("Error opening file: " + path);
   }
+
+  AudioFile audioFile;
 
   // Riff validation
   std::string riff = readString(file, 4);   // 4 bytes - Riff Title
@@ -268,7 +274,6 @@ AudioFile readAudioFile(std::string path) {
           uint32_t channelMask = readU32(file); // 4 bytes - Channel Mask
           uint32_t subFormat = readU32(file);   // 4 bytes - Sub Format
 
-          audioFile.bitsPerSample = validBits;
           if (subFormat == 3) {
             isFloatData = true;
           }
@@ -291,7 +296,7 @@ AudioFile readAudioFile(std::string path) {
 
         // Normalization scale
         float maxValue = 1u << (bitsPerSample - 1);
-        float normalizationScale = 1.0f / (1.0 + maxValue);
+        float normalizationScale = 1.0f / maxValue;
 
         // All raw bytes
         std::vector<uint8_t> rawBytes(chunkSize);

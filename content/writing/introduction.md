@@ -6,7 +6,7 @@ series: "Building An Audio Engine"
 part: 0
 ---
 
-Welcome! In this series I'm building an audio engine from scratch in C++. Almost zero dependencies, everything by hand. The engine will handle the audio samples end-to-end. I'll start off supporting macOS with CoreAudio integration, then add Windows and Linux later.
+Welcome! In this series I'm building an audio engine from scratch in C++ with almost no dependencies, handling every sample from file to speaker. I'll start with macOS and Core Audio, then add Windows and Linux later.
 
 ## About the Engine
 
@@ -29,4 +29,4 @@ This will be a channel-based engine, much like a digital mixer. Each channel str
                       ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾
 ```
 
-I'll start with a few different threads. One for audio processing, one for GUI input, one for reading audio samples from disc into a temp buffer. Planning on keeping the audio thread real time safe with `std::atomic` values. CoreAudio passes buffers of samples through audio callback functions, so the input nodes are designed around that same pattern for file input.
+The engine runs three threads: one for audio processing, one for GUI input, and one for reading samples from disk. The audio thread stays real-time safe by sharing state only through `std::atomic` values. Core Audio delivers audio through callback functions, so file inputs will use the same pattern.
