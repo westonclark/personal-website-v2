@@ -1,7 +1,7 @@
 ---
 title: "Introduction: The Audio Engine"
 date: "2026-05-01"
-description: "Some background behind the project and design decisions"
+description: "Project background and design decisions"
 series: "Building An Audio Engine"
 part: 0
 ---
