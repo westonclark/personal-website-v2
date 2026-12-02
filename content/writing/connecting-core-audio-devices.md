@@ -43,13 +43,13 @@ AudioObjectPropertyAddress streamConfigPropertyAddress = {
 Next we have to get the size of the property. Since the number of buffers is dynamic, it could change from device to device. We will use the `AudioObjectGetPropertyDataSize()` function that Core Audio gives us to accomplish this.
 
 ```c
-  uint32_t streamConfigSize;
-  OSStatus status = AudioObjectGetPropertyDataSize(
-      deviceId, &streamConfigPropertyAddress, 0, nullptr, &streamConfigSize);
+uint32_t streamConfigSize;
+OSStatus status = AudioObjectGetPropertyDataSize(
+    deviceId, &streamConfigPropertyAddress, 0, nullptr, &streamConfigSize);
 
-  if (status != 0) {
-    // Handle error
-  }
+if (status != 0) {
+  // Handle error
+}
 ```
 
 ### Retrieve the Property Value
@@ -57,17 +57,17 @@ Next we have to get the size of the property. Since the number of buffers is dyn
 Core Audio gives us the `AudioObjectGetPropertyData()` function that takes the property address and property size, then gives us the value of it. It does not return the value directly; instead, we give it a pointer to a variable as an argument and it copies the value into it.
 
 ```c
-  // Variable to copy the value into
-  uint8_t tempBuffer[streamConfigSize];
-  AudioBufferList *audioBufferList = (AudioBufferList *)tempBuffer;
+// Variable to copy the value into
+uint8_t tempBuffer[streamConfigSize];
+AudioBufferList *audioBufferList = (AudioBufferList *)tempBuffer;
 
-  // Get the property value
-  status =
-      AudioObjectGetPropertyData(deviceId, &streamConfigPropertyAddress, 0,
-                                 nullptr, &streamConfigSize, audioBufferList);
-  if (status != 0) {
-    // Handle error
-  }
+// Get the property value
+status =
+    AudioObjectGetPropertyData(deviceId, &streamConfigPropertyAddress, 0,
+                               nullptr, &streamConfigSize, audioBufferList);
+if (status != 0) {
+  // Handle error
+}
 ```
 
 ### Counting the Channels
@@ -75,10 +75,10 @@ Core Audio gives us the `AudioObjectGetPropertyData()` function that takes the p
 Now `audioBufferList` holds the device's input stream configuration. It has `mNumberBuffers` buffers, and each buffer reports how many channels it has in `mNumberChannels`. A single buffer can hold more than one channel (e.g., interleaved stereo), so we add up the channels across every buffer.
 
 ```c
-  uint32_t inputChannelCount = 0;
-  for (uint32_t i = 0; i < audioBufferList->mNumberBuffers; i++) {
-    inputChannelCount += audioBufferList->mBuffers[i].mNumberChannels;
-  }
+uint32_t inputChannelCount = 0;
+for (uint32_t i = 0; i < audioBufferList->mNumberBuffers; i++) {
+  inputChannelCount += audioBufferList->mBuffers[i].mNumberChannels;
+}
 ```
 
 ## Getting the Available Devices
@@ -86,31 +86,31 @@ Now `audioBufferList` holds the device's input stream configuration. It has `mNu
 The list of devices uses the same three steps; the property just lives on the system itself instead of on a device. Core Audio gives us `kAudioObjectSystemObject` to represent the system, and the list of devices is a global property on it.
 
 ```c
-  AudioObjectPropertyAddress devicesPropertyAddress = {
-      .mSelector = kAudioHardwarePropertyDevices,
-      .mScope = kAudioObjectPropertyScopeGlobal,
-      .mElement = kAudioObjectPropertyElementMain
-  };
+AudioObjectPropertyAddress devicesPropertyAddress = {
+    .mSelector = kAudioHardwarePropertyDevices,
+    .mScope = kAudioObjectPropertyScopeGlobal,
+    .mElement = kAudioObjectPropertyElementMain};
 
-  uint32_t deviceListSize;
-  OSStatus status = AudioObjectGetPropertyDataSize(
-      kAudioObjectSystemObject, &devicesPropertyAddress, 0, nullptr, &deviceListSize);
-  if (status != 0) {
-    // Handle error
-  }
+uint32_t deviceListSize;
+OSStatus status = AudioObjectGetPropertyDataSize(kAudioObjectSystemObject,
+                                                 &devicesPropertyAddress, 0,
+                                                 nullptr, &deviceListSize);
+if (status != 0) {
+  // Handle error
+}
 ```
 
 The size is in bytes, and every device ID is an `AudioDeviceID`, so dividing the two tells us how many devices there are. We can make a vector that size and let Core Audio copy the IDs into it.
 
 ```c
-  std::vector<AudioDeviceID> deviceIds(deviceListSize / sizeof(AudioDeviceID));
+std::vector<AudioDeviceID> deviceIds(deviceListSize / sizeof(AudioDeviceID));
 
-  status = AudioObjectGetPropertyData(kAudioObjectSystemObject,
-                                      &devicesPropertyAddress, 0, nullptr,
-                                      &deviceListSize, deviceIds.data());
-  if (status != 0) {
-    // Handle error
-  }
+status = AudioObjectGetPropertyData(kAudioObjectSystemObject,
+                                    &devicesPropertyAddress, 0, nullptr,
+                                    &deviceListSize, deviceIds.data());
+if (status != 0) {
+  // Handle error
+}
 ```
 
 From here we can loop over `deviceIds` and fetch the name, channel counts, and sample rates for each one.
@@ -120,18 +120,18 @@ From here we can loop over `deviceIds` and fetch the name, channel counts, and s
 Setting a property is even simpler. We still build the address, but we already know the size of the value we're sending, so we skip straight to `AudioObjectSetPropertyData()`. Here is how we set the sample rate of a device. Core Audio expects it as a `Float64`.
 
 ```c
-  AudioObjectPropertyAddress sampleRatePropertyAddress = {
-      .mSelector = kAudioDevicePropertyNominalSampleRate,
-      .mScope = kAudioObjectPropertyScopeGlobal,
-      .mElement = kAudioObjectPropertyElementMain
-  };
+AudioObjectPropertyAddress sampleRatePropertyAddress = {
+    .mSelector = kAudioDevicePropertyNominalSampleRate,
+    .mScope = kAudioObjectPropertyScopeGlobal,
+    .mElement = kAudioObjectPropertyElementMain};
 
-  Float64 sampleRate = 48000;
-  OSStatus status = AudioObjectSetPropertyData(
-      deviceId, &sampleRatePropertyAddress, 0, nullptr, sizeof(sampleRate), &sampleRate);
-  if (status != 0) {
-    // Handle error
-  }
+Float64 sampleRate = 48000;
+OSStatus status =
+    AudioObjectSetPropertyData(deviceId, &sampleRatePropertyAddress, 0, nullptr,
+                               sizeof(sampleRate), &sampleRate);
+if (status != 0) {
+  // Handle error
+}
 ```
 
 ## Conclusion
