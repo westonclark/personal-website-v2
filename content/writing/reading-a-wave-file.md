@@ -1,7 +1,7 @@
 ---
 title: "Part 1: Reading A WAVE File"
 date: "2026-06-01"
-description: "The RIFF/WAVE format, opening a file, and reading samples into buffers"
+description: "The WAVE format, opening a file, and reading samples"
 series: "Building An Audio Engine"
 part: 1
 ---
